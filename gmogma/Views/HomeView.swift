@@ -48,6 +48,8 @@ struct HomeView: View {
     @State private var renameTarget: DesignFile?
     @State private var renameText = ""
     @State private var query = ""
+    @State private var isEmptyingTrash = false
+    @State private var toastText: String?
 
     private var sort: HomeSort { settingsStore.settings.homeSort }
     private var layout: HomeLayout { settingsStore.settings.homeLayout }
@@ -97,6 +99,15 @@ struct HomeView: View {
             searchField
             filterRow
             tabsRow
+                .alert("Empty the Trash?", isPresented: $isEmptyingTrash) {
+                    Button("Cancel", role: .cancel) {}
+                    Button("Empty Trash", role: .destructive) {
+                        let removed = store.emptyTrash()
+                        showToast(removed == 1 ? "Deleted 1 file for good" : "Deleted \(removed) files for good")
+                    }
+                } message: {
+                    Text("Every file in the Trash is deleted for good. This can’t be undone.")
+                }
             ScrollView {
                 if isSearching {
                     resultsCountRow
@@ -116,6 +127,20 @@ struct HomeView: View {
         }
         .background(Theme.ink.ignoresSafeArea())
         .overlay(alignment: .bottomTrailing) { newDesignButton }
+        .overlay(alignment: .bottom) {
+            if let toastText {
+                Text(toastText)
+                    .font(GmFont.caption)
+                    .foregroundStyle(Theme.textPrimary)
+                    .padding(.horizontal, 14)
+                    .frame(height: 34)
+                    .background(Theme.ink.opacity(0.95), in: Capsule())
+                    .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
+                    .padding(.bottom, 96)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
         .sheet(isPresented: $isShowingSettings) {
             SettingsView()
                 .environment(settingsStore)
@@ -271,6 +296,23 @@ struct HomeView: View {
                 .buttonStyle(.plain)
             }
             Spacer(minLength: 0)
+
+            if tab == .trash, !visibleFiles.isEmpty {
+                Button {
+                    isEmptyingTrash = true
+                } label: {
+                    Text("Empty Trash")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.danger)
+                        .padding(.horizontal, 12)
+                        .frame(height: 28)
+                        .background(Theme.field, in: Capsule())
+                        .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Empty the Trash")
+            }
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 14)
@@ -544,6 +586,20 @@ struct HomeView: View {
         case .recent: return "Tap the plus button to start a design or a board."
         case .starred: return "Star a design from its long-press menu to find it here."
         case .trash: return "Deleted designs wait here until you delete them for good."
+        }
+    }
+
+    private func showToast(_ text: String) {
+        withAnimation(.snappy(duration: 0.2)) {
+            toastText = text
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            withAnimation(.snappy(duration: 0.2)) {
+                if toastText == text {
+                    toastText = nil
+                }
+            }
         }
     }
 

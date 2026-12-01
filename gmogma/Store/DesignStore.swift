@@ -154,6 +154,30 @@ final class DesignStore {
         scheduleSave()
     }
 
+    /// Deletes every trashed design for good, along with the versions saved for it.
+    @discardableResult
+    func emptyTrash() -> Int {
+        let trashed = files.filter { $0.isTrashed }
+        guard !trashed.isEmpty else { return 0 }
+        for design in trashed {
+            removeVersions(for: design.id)
+        }
+        files.removeAll { $0.isTrashed }
+        scheduleSave()
+        return trashed.count
+    }
+
+    private func removeVersions(for fileID: UUID) {
+        guard persistenceEnabled,
+              let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        else { return }
+        let folder = base
+            .appendingPathComponent("gmogma", isDirectory: true)
+            .appendingPathComponent("versions", isDirectory: true)
+            .appendingPathComponent(fileID.uuidString, isDirectory: true)
+        try? FileManager.default.removeItem(at: folder)
+    }
+
     // MARK: - Storage
 
     /// Bytes used by the saved files, their versions and their comments.
