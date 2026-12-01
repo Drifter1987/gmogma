@@ -48,6 +48,7 @@ struct EditorView: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var pendingPhoto: Data?
     @State private var isShowingBackground = false
+    @State private var isBatchExporting = false
 
     init(initialDesign: DesignFile) {
         _design = State(initialValue: initialDesign)
@@ -203,6 +204,14 @@ struct EditorView: View {
         .sheet(isPresented: $isShowingBackground) {
             backgroundSheet
                 .presentationDetents([.height(232)])
+                .presentationDragIndicator(.hidden)
+                .presentationBackground(Theme.surface)
+                .presentationCornerRadius(24)
+                .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $isBatchExporting) {
+            BatchExportView(design: design)
+                .presentationDetents([.large])
                 .presentationDragIndicator(.hidden)
                 .presentationBackground(Theme.surface)
                 .presentationCornerRadius(24)
@@ -434,6 +443,12 @@ struct EditorView: View {
                     } label: {
                         Label("Canvas background…", systemImage: "paintpalette")
                     }
+                }
+
+                Button {
+                    isBatchExporting = true
+                } label: {
+                    Label("Batch export…", systemImage: "square.and.arrow.up.on.square")
                 }
 
                 Divider()
