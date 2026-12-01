@@ -27,6 +27,8 @@ struct InspectorCard: View {
     var onStartEyedropper: () -> Void = {}
     var recentColors: [RGBAColor] = []
     var onApplyRecentColor: (RGBAColor) -> Void = { _ in }
+    var palette: [PaletteColor] = []
+    var onApplyPaletteColor: (PaletteColor) -> Void = { _ in }
     var isCropping: Bool = false
     var onToggleCrop: () -> Void = {}
     var onResetCrop: () -> Void = {}
@@ -41,6 +43,9 @@ struct InspectorCard: View {
             fillRow
             if !recentColors.isEmpty {
                 recentColorsRow
+            }
+            if !palette.isEmpty {
+                paletteColorsRow
             }
             if layer.imageData != nil {
                 imageFillModeRow
@@ -205,6 +210,34 @@ struct InspectorCard: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Apply \(color.hexString)")
+                    }
+                }
+                .padding(.vertical, 1)
+            }
+        }
+    }
+
+    /// The palette saved in Settings, one tap away from the fill colour.
+    private var paletteColorsRow: some View {
+        HStack(spacing: 8) {
+            Text("Palette")
+                .font(GmFont.label)
+                .foregroundStyle(Theme.textSecondary)
+                .frame(width: 44, alignment: .leading)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(palette) { entry in
+                        Button {
+                            onApplyPaletteColor(entry)
+                        } label: {
+                            Circle()
+                                .fill(entry.color.color)
+                                .frame(width: 22, height: 22)
+                                .overlay(Circle().stroke(Theme.outline, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Apply \(entry.name)")
                     }
                 }
                 .padding(.vertical, 1)

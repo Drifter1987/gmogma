@@ -8,6 +8,13 @@
 import Foundation
 import Observation
 
+/// A named colour kept for the whole app, applied from any file.
+struct PaletteColor: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var name: String
+    var color: RGBAColor
+}
+
 struct AppSettings: Codable, Hashable {
     var canvasWidth: Double = 390
     var canvasHeight: Double = 844
@@ -19,6 +26,7 @@ struct AppSettings: Codable, Hashable {
     var showRulers: Bool = false
     var homeLayout: HomeLayout = .grid
     var homeSort: HomeSort = .lastEdited
+    var palette: [PaletteColor] = []
 
     init() {}
 
@@ -37,12 +45,13 @@ struct AppSettings: Codable, Hashable {
         showRulers = try container.decodeIfPresent(Bool.self, forKey: .showRulers) ?? false
         homeLayout = try container.decodeIfPresent(HomeLayout.self, forKey: .homeLayout) ?? .grid
         homeSort = try container.decodeIfPresent(HomeSort.self, forKey: .homeSort) ?? .lastEdited
+        palette = try container.decodeIfPresent([PaletteColor].self, forKey: .palette) ?? []
     }
 
     private enum CodingKeys: String, CodingKey {
         case canvasWidth, canvasHeight, backgroundColor
         case showPixelGrid, snapToLayers, snapToGuides, snapToPixelGrid, showRulers
-        case homeLayout, homeSort
+        case homeLayout, homeSort, palette
     }
 }
 

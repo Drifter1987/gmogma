@@ -335,6 +335,8 @@ struct EditorView: View {
                     onStartEyedropper: startEyedropper,
                     recentColors: recentColors,
                     onApplyRecentColor: applyColor,
+                    palette: settingsStore.settings.palette,
+                    onApplyPaletteColor: { entry in applyColor(entry.color) },
                     isCropping: isCropping,
                     onToggleCrop: toggleImageCrop,
                     onResetCrop: resetImageCrop

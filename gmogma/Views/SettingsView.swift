@@ -13,6 +13,9 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var storageBytes = 0
+    @State private var newPaletteColor = Color(hex: 0x7B61FF)
+    @State private var renamingPaletteID: UUID?
+    @State private var paletteName = ""
 
     private var settings: AppSettings {
         settingsStore.settings
@@ -42,6 +45,9 @@ struct SettingsView: View {
                     defaultViewRow
                     sortRow
 
+                    sectionLabel("Palette")
+                    paletteRows
+
                     sectionLabel("About")
                     valueRow("Version", value: appVersion)
                     valueRow("Storage used", value: storageText)
@@ -54,6 +60,15 @@ struct SettingsView: View {
         .background(Theme.surface)
         .onAppear {
             storageBytes = designStore.storageUsage()
+        }
+        .alert("Rename colour", isPresented: renameAlertBinding) {
+            TextField("Name", text: $paletteName)
+            Button("Cancel", role: .cancel) {
+                renamingPaletteID = nil
+            }
+            Button("Save") {
+                savePaletteName()
+            }
         }
     }
 
@@ -247,6 +262,123 @@ struct SettingsView: View {
                 .font(.system(size: 16))
                 .foregroundStyle(Theme.textSecondary)
         }
+    }
+
+    // MARK: - Palette
+
+    private var paletteRows: some View {
+        VStack(spacing: 0) {
+            ForEach(settings.palette) { entry in
+                paletteRow(entry)
+            }
+
+            if settings.palette.isEmpty {
+                Text("Saved colours show in the properties sheet of any file.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.textTertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 10)
+            }
+
+            addPaletteRow
+        }
+    }
+
+    private func paletteRow(_ entry: PaletteColor) -> some View {
+        rowContainer(entry.name) {
+            HStack(spacing: 12) {
+                Button {
+                    paletteName = entry.name
+                    renamingPaletteID = entry.id
+                } label: {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(width: 26, height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Rename \(entry.name)")
+
+                Button {
+                    settingsStore.settings.palette.removeAll { $0.id == entry.id }
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Theme.danger)
+                        .frame(width: 26, height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Remove \(entry.name)")
+
+                Circle()
+                    .fill(entry.color.color)
+                    .frame(width: 22, height: 22)
+                    .overlay(Circle().stroke(Theme.outline, lineWidth: 1))
+            }
+        }
+    }
+
+    private var addPaletteRow: some View {
+        HStack(spacing: 12) {
+            ColorPicker("Add colour", selection: $newPaletteColor, supportsOpacity: false)
+                .font(.system(size: 16))
+                .foregroundStyle(Theme.textPrimary)
+
+            Spacer(minLength: 0)
+
+            Button {
+                settingsStore.settings.palette.append(
+                    PaletteColor(
+                        name: "Colour \(settings.palette.count + 1)",
+                        color: RGBAColor(newPaletteColor)
+                    )
+                )
+            } label: {
+                Text("Add")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.iris)
+                    .padding(.horizontal, 14)
+                    .frame(height: 32)
+                    .background(Theme.field, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(Theme.outline, lineWidth: 1)
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(height: 50)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Theme.hairline)
+                .frame(height: 1)
+        }
+    }
+
+    private var renameAlertBinding: Binding<Bool> {
+        Binding(
+            get: { renamingPaletteID != nil },
+            set: { showing in
+                if !showing { renamingPaletteID = nil }
+            }
+        )
+    }
+
+    private func savePaletteName() {
+        guard let id = renamingPaletteID,
+              let index = settingsStore.settings.palette.firstIndex(where: { $0.id == id })
+        else {
+            renamingPaletteID = nil
+            return
+        }
+        let trimmed = paletteName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            settingsStore.settings.palette[index].name = trimmed
+        }
+        renamingPaletteID = nil
     }
 
     // MARK: - Values
