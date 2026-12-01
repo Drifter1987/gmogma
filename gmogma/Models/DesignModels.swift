@@ -92,12 +92,119 @@ struct BoardConnection: Identifiable, Codable, Hashable {
     var toID: UUID
 }
 
+enum PrototypeTrigger: String, Codable, Hashable, CaseIterable, Identifiable {
+    case click
+    case drag
+    case delay
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .click: return "Click"
+        case .drag: return "Drag"
+        case .delay: return "After delay"
+        }
+    }
+}
+
+enum PrototypeTransition: String, Codable, Hashable, CaseIterable, Identifiable {
+    case instant
+    case dissolve
+    case slideLeft
+    case slideRight
+    case slideUp
+    case slideDown
+    case push
+    case moveIn
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .instant: return "Instant"
+        case .dissolve: return "Dissolve"
+        case .slideLeft: return "Slide left"
+        case .slideRight: return "Slide right"
+        case .slideUp: return "Slide up"
+        case .slideDown: return "Slide down"
+        case .push: return "Push"
+        case .moveIn: return "Move in"
+        }
+    }
+}
+
+enum PrototypeEasing: String, Codable, Hashable, CaseIterable, Identifiable {
+    case linear
+    case easeIn
+    case easeOut
+    case easeInOut
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .linear: return "Linear"
+        case .easeIn: return "Ease in"
+        case .easeOut: return "Ease out"
+        case .easeInOut: return "Ease both"
+        }
+    }
+}
+
 struct PrototypeLink: Identifiable, Codable, Hashable {
     var id = UUID()
     var fromID: UUID
     var toID: UUID
     /// The tap hotspot, relative to the frame's top-left corner.
     var triggerRect: CGRect
+    var trigger: PrototypeTrigger = .click
+    /// Seconds a delayed trigger waits before it fires.
+    var delay: Double = 0.6
+    var transition: PrototypeTransition = .instant
+    /// Seconds the transition takes.
+    var duration: Double = 0.3
+    var easing: PrototypeEasing = .easeOut
+
+    init(
+        id: UUID = UUID(),
+        fromID: UUID,
+        toID: UUID,
+        triggerRect: CGRect,
+        trigger: PrototypeTrigger = .click,
+        delay: Double = 0.6,
+        transition: PrototypeTransition = .instant,
+        duration: Double = 0.3,
+        easing: PrototypeEasing = .easeOut
+    ) {
+        self.id = id
+        self.fromID = fromID
+        self.toID = toID
+        self.triggerRect = triggerRect
+        self.trigger = trigger
+        self.delay = delay
+        self.transition = transition
+        self.duration = duration
+        self.easing = easing
+    }
+
+    /// Files saved before triggers and transitions existed keep their links.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        fromID = try container.decode(UUID.self, forKey: .fromID)
+        toID = try container.decode(UUID.self, forKey: .toID)
+        triggerRect = try container.decodeIfPresent(CGRect.self, forKey: .triggerRect) ?? .zero
+        trigger = try container.decodeIfPresent(PrototypeTrigger.self, forKey: .trigger) ?? .click
+        delay = try container.decodeIfPresent(Double.self, forKey: .delay) ?? 0.6
+        transition = try container.decodeIfPresent(PrototypeTransition.self, forKey: .transition) ?? .instant
+        duration = try container.decodeIfPresent(Double.self, forKey: .duration) ?? 0.3
+        easing = try container.decodeIfPresent(PrototypeEasing.self, forKey: .easing) ?? .easeOut
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, fromID, toID, triggerRect, trigger, delay, transition, duration, easing
+    }
 }
 
 struct CommentMessage: Identifiable, Codable, Hashable {

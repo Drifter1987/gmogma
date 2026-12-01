@@ -331,6 +331,7 @@ struct EditorView: View {
                     onChangeInteraction: setInteractionTarget,
                     onRemoveInteraction: removeInteraction,
                     onMoveInteraction: moveInteraction,
+                    onUpdateInteraction: updateInteraction,
                     onWrapInAutoLayout: wrapInAutoLayout,
                     onCreateStyle: { kind in createStyle(kind: kind) },
                     onCreatePresetFrame: { preset in addPresetFrame(preset) },
@@ -1124,6 +1125,12 @@ struct EditorView: View {
         guard let index = design.prototypeLinks.firstIndex(where: { $0.id == linkID }) else { return }
         recordUndo()
         design.prototypeLinks[index].toID = targetID
+    }
+
+    private func updateInteraction(_ link: PrototypeLink) {
+        guard let index = design.prototypeLinks.firstIndex(where: { $0.id == link.id }) else { return }
+        recordUndo(coalescing: true)
+        design.prototypeLinks[index] = link
     }
 
     private func removeInteraction(_ linkID: UUID) {

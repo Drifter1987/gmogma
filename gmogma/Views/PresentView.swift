@@ -16,6 +16,8 @@ struct PresentView: View {
 
     @State private var currentID: UUID?
     @State private var history: [UUID] = []
+    @State private var activeLink: PrototypeLink?
+    @State private var delayTask: Task<Void, Never>?
 
     private var frames: [DesignLayer] {
         design.layers.filter { $0.kind == .frame && !$0.isHidden }
@@ -34,6 +36,8 @@ struct PresentView: View {
 
                 if let frame = currentFrame {
                     frameCanvas(frame, size: proxy.size)
+                        .id(frame.id)
+                        .transition(activeTransition)
                         .allowsHitTesting(false)
 
                     PresentInteractionView(
@@ -44,6 +48,12 @@ struct PresentView: View {
                             goBack()
                         }
                     )
+                    .gesture(
+                        DragGesture(minimumDistance: 12)
+                            .onEnded { value in
+                                handleDrag(value.translation, frame: frame)
+                            }
+                    )
                 } else {
                     emptyState
                 }
@@ -53,6 +63,9 @@ struct PresentView: View {
         }
         .statusBarHidden()
         .onAppear(perform: startIfNeeded)
+        .onChange(of: currentID) { _, _ in
+            scheduleDelay()
+        }
     }
 
     // MARK: - Content
@@ -136,31 +149,76 @@ struct PresentView: View {
         guard currentID == nil else { return }
         let start = frames.first { $0.id == startLayerID } ?? frames.first
         currentID = start?.id
+        scheduleDelay()
     }
 
+    /// The first interaction whose trigger fires wins.
     private func advance(from frame: DesignLayer, at location: CGPoint, size: CGSize) {
         let point = framePoint(for: location, frame: frame, size: size)
         let interactions = design.prototypeLinks.filter { $0.fromID == frame.id }
 
-        // The first interaction whose trigger fires wins.
-        for link in interactions where link.triggerRect.contains(point) {
+        for link in interactions where link.trigger == .click && link.triggerRect.contains(point) {
             if let target = frames.first(where: { $0.id == link.toID }) {
-                history.append(frame.id)
-                currentID = target.id
+                navigate(to: target, via: link)
                 return
             }
         }
 
+        advanceToNextFrame(from: frame)
+    }
+
+    private func handleDrag(_ translation: CGSize, frame: DesignLayer) {
+        guard hypot(translation.width, translation.height) > 40,
+              let link = design.prototypeLinks.first(where: {
+                  $0.fromID == frame.id && $0.trigger == .drag
+              }),
+              let target = frames.first(where: { $0.id == link.toID })
+        else { return }
+        navigate(to: target, via: link)
+    }
+
+    private func scheduleDelay() {
+        delayTask?.cancel()
+        guard let frame = currentFrame,
+              let link = design.prototypeLinks.first(where: {
+                  $0.fromID == frame.id && $0.trigger == .delay && $0.toID != frame.id
+              }),
+              let target = frames.first(where: { $0.id == link.toID })
+        else { return }
+
+        let seconds = min(max(link.delay, 0.1), 10)
+        delayTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            navigate(to: target, via: link)
+        }
+    }
+
+    private func advanceToNextFrame(from frame: DesignLayer) {
         guard let index = frames.firstIndex(where: { $0.id == frame.id }) else { return }
         let nextIndex = index + 1
         guard frames.indices.contains(nextIndex) else { return }
-        history.append(frame.id)
-        currentID = frames[nextIndex].id
+        navigate(to: frames[nextIndex], via: nil)
+    }
+
+    private func navigate(to frame: DesignLayer, via link: PrototypeLink?) {
+        activeLink = link
+        if let current = currentFrame?.id {
+            history.append(current)
+        }
+        withAnimation(animation(for: link)) {
+            currentID = frame.id
+        }
     }
 
     private func goBack() {
+        delayTask?.cancel()
+
         if let previous = history.popLast() {
-            currentID = previous
+            activeLink = nil
+            withAnimation(.easeOut(duration: 0.2)) {
+                currentID = previous
+            }
             return
         }
 
@@ -169,7 +227,43 @@ struct PresentView: View {
               index > 0
         else { return }
 
-        currentID = frames[index - 1].id
+        activeLink = nil
+        withAnimation(.easeOut(duration: 0.2)) {
+            currentID = frames[index - 1].id
+        }
+    }
+
+    private func animation(for link: PrototypeLink?) -> Animation? {
+        guard let link, link.transition != .instant else { return nil }
+        let duration = min(max(link.duration, 0.1), 2)
+        switch link.easing {
+        case .linear: return .linear(duration: duration)
+        case .easeIn: return .easeIn(duration: duration)
+        case .easeOut: return .easeOut(duration: duration)
+        case .easeInOut: return .easeInOut(duration: duration)
+        }
+    }
+
+    private var activeTransition: AnyTransition {
+        guard let link = activeLink else { return .identity }
+        switch link.transition {
+        case .instant:
+            return .identity
+        case .dissolve:
+            return .opacity
+        case .slideLeft:
+            return .asymmetric(insertion: .move(edge: .leading), removal: .opacity)
+        case .slideRight:
+            return .asymmetric(insertion: .move(edge: .trailing), removal: .opacity)
+        case .slideUp:
+            return .asymmetric(insertion: .move(edge: .top), removal: .opacity)
+        case .slideDown:
+            return .asymmetric(insertion: .move(edge: .bottom), removal: .opacity)
+        case .push:
+            return .asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading))
+        case .moveIn:
+            return .scale(scale: 0.94).combined(with: .opacity)
+        }
     }
 
     private func framePoint(for location: CGPoint, frame: DesignLayer, size: CGSize) -> CGPoint {

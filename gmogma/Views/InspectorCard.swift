@@ -23,6 +23,7 @@ struct InspectorCard: View {
     var onChangeInteraction: (UUID, UUID) -> Void = { _, _ in }
     var onRemoveInteraction: (UUID) -> Void = { _ in }
     var onMoveInteraction: (UUID, UUID) -> Void = { _, _ in }
+    var onUpdateInteraction: (PrototypeLink) -> Void = { _ in }
     var onWrapInAutoLayout: () -> Void = {}
     var onCreateStyle: (StyleKind) -> Void = { _ in }
     var onCreatePresetFrame: (DevicePreset) -> Void = { _ in }
@@ -1334,57 +1335,148 @@ struct InspectorCard: View {
     }
 
     private func interactionRow(_ link: PrototypeLink) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "line.3.horizontal")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(Theme.textTertiary)
-                .frame(width: 16)
-                .contentShape(Rectangle())
+        VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(Theme.textTertiary)
+                    .frame(width: 16)
 
-            Text("Click")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Theme.iris)
-                .padding(.horizontal, 7)
-                .frame(height: 22)
-                .background(
-                    Theme.iris.opacity(0.16),
-                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                )
-
-            Menu {
-                ForEach(frames) { target in
-                    Button {
-                        onChangeInteraction(link.id, target.id)
-                    } label: {
-                        if target.id == link.toID {
-                            Label(target.name, systemImage: "checkmark")
-                        } else {
-                            Text(target.name)
+                Menu {
+                    ForEach(PrototypeTrigger.allCases) { trigger in
+                        Button {
+                            setInteraction(link) { $0.trigger = trigger }
+                        } label: {
+                            if trigger == link.trigger {
+                                Label(trigger.title, systemImage: "checkmark")
+                            } else {
+                                Text(trigger.title)
+                            }
                         }
                     }
+                } label: {
+                    menuLabel(link.trigger.title)
                 }
-            } label: {
-                menuLabel(prototypeTargetName(link) ?? "Choose a frame")
+
+                Menu {
+                    ForEach(frames) { target in
+                        Button {
+                            onChangeInteraction(link.id, target.id)
+                        } label: {
+                            if target.id == link.toID {
+                                Label(target.name, systemImage: "checkmark")
+                            } else {
+                                Text(target.name)
+                            }
+                        }
+                    }
+                } label: {
+                    menuLabel(prototypeTargetName(link) ?? "Choose a frame")
+                }
+
+                Button {
+                    onRemoveInteraction(link.id)
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.textTertiary)
+                        .frame(width: 22, height: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Remove interaction")
             }
 
-            Button {
-                onRemoveInteraction(link.id)
-            } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.textTertiary)
-                    .frame(width: 22, height: 26)
-                    .contentShape(Rectangle())
+            HStack(spacing: 8) {
+                Menu {
+                    ForEach(PrototypeTransition.allCases) { transition in
+                        Button {
+                            setInteraction(link) { $0.transition = transition }
+                        } label: {
+                            if transition == link.transition {
+                                Label(transition.title, systemImage: "checkmark")
+                            } else {
+                                Text(transition.title)
+                            }
+                        }
+                    }
+                } label: {
+                    menuLabel(link.transition.title)
+                }
+
+                if link.transition != .instant {
+                    NumberField(
+                        title: "Sec",
+                        value: numberBinding(for: link, keyPath: \.duration, range: 0.1...2)
+                    )
+                    .frame(width: 78)
+
+                    Menu {
+                        ForEach(PrototypeEasing.allCases) { easing in
+                            Button {
+                                setInteraction(link) { $0.easing = easing }
+                            } label: {
+                                if easing == link.easing {
+                                    Label(easing.title, systemImage: "checkmark")
+                                } else {
+                                    Text(easing.title)
+                                }
+                            }
+                        }
+                    } label: {
+                        menuLabel(link.easing.title)
+                    }
+                }
+
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Remove interaction")
+
+            if link.trigger == .delay {
+                HStack(spacing: 8) {
+                    Text("Delay")
+                        .font(GmFont.label)
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(width: 42, alignment: .leading)
+
+                    NumberField(
+                        title: "Sec",
+                        value: numberBinding(for: link, keyPath: \.delay, range: 0.1...10)
+                    )
+                    .frame(width: 92)
+
+                    Spacer(minLength: 0)
+                }
+            }
         }
-        .padding(.horizontal, 8)
-        .frame(height: 32)
+        .padding(8)
         .background(Theme.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .stroke(Theme.hairline, lineWidth: 1)
+        )
+    }
+
+    private func setInteraction(_ link: PrototypeLink, _ mutate: (inout PrototypeLink) -> Void) {
+        var updated = prototypeLinks.first { $0.id == link.id } ?? link
+        mutate(&updated)
+        onUpdateInteraction(updated)
+    }
+
+    private func numberBinding(
+        for link: PrototypeLink,
+        keyPath: WritableKeyPath<PrototypeLink, Double>,
+        range: ClosedRange<Double>
+    ) -> Binding<Double> {
+        Binding(
+            get: {
+                let current = prototypeLinks.first { $0.id == link.id } ?? link
+                return current[keyPath: keyPath]
+            },
+            set: { value in
+                setInteraction(link) { updated in
+                    updated[keyPath: keyPath] = min(max(value, range.lowerBound), range.upperBound)
+                }
+            }
         )
     }
 
