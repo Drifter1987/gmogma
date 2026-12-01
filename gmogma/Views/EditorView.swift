@@ -326,9 +326,11 @@ struct EditorView: View {
                     onUngroup: ungroupSelection,
                     onCreateComponent: { createComponent(from: selection) },
                     frames: prototypeTargets,
-                    linkedFrameName: linkedFrameName,
-                    onLinkTo: linkFrame,
-                    onRemoveLink: removePrototypeLink,
+                    prototypeLinks: selectedInteractions,
+                    onAddInteraction: addInteraction,
+                    onChangeInteraction: setInteractionTarget,
+                    onRemoveInteraction: removeInteraction,
+                    onMoveInteraction: moveInteraction,
                     onWrapInAutoLayout: wrapInAutoLayout,
                     onCreateStyle: { kind in createStyle(kind: kind) },
                     onCreatePresetFrame: { preset in addPresetFrame(preset) },
@@ -1090,11 +1092,10 @@ struct EditorView: View {
         design.layers.filter { $0.kind == .frame && !$0.isHidden }
     }
 
-    private var linkedFrameName: String? {
-        guard let id = selection.last,
-              let link = design.prototypeLinks.first(where: { $0.fromID == id })
-        else { return nil }
-        return design.layers.first(where: { $0.id == link.toID })?.name
+    /// The interactions the selected frame or hotspot carries, in order.
+    private var selectedInteractions: [PrototypeLink] {
+        guard let id = selection.last else { return [] }
+        return design.prototypeLinks.filter { $0.fromID == id }
     }
 
     private var prototypeTargets: [DesignLayer] {
@@ -1102,24 +1103,45 @@ struct EditorView: View {
         return prototypeFrames.filter { $0.id != id }
     }
 
-    private func linkFrame(to targetID: UUID) {
+    private func addInteraction() {
         guard let fromID = selection.last,
-              let frame = design.layers.first(where: { $0.id == fromID && $0.kind == .frame })
+              let frame = design.layers.first(where: { $0.id == fromID && $0.kind == .frame }),
+              let target = prototypeTargets.first
         else { return }
 
         recordUndo()
 
-        design.prototypeLinks.removeAll { $0.fromID == fromID }
-        let trigger = CGRect(x: 0, y: 0, width: frame.width, height: frame.height)
         design.prototypeLinks.append(
-            PrototypeLink(fromID: fromID, toID: targetID, triggerRect: trigger)
+            PrototypeLink(
+                fromID: fromID,
+                toID: target.id,
+                triggerRect: CGRect(x: 0, y: 0, width: frame.width, height: frame.height)
+            )
         )
     }
 
-    private func removePrototypeLink() {
-        guard let fromID = selection.last else { return }
+    private func setInteractionTarget(_ linkID: UUID, to targetID: UUID) {
+        guard let index = design.prototypeLinks.firstIndex(where: { $0.id == linkID }) else { return }
         recordUndo()
-        design.prototypeLinks.removeAll { $0.fromID == fromID }
+        design.prototypeLinks[index].toID = targetID
+    }
+
+    private func removeInteraction(_ linkID: UUID) {
+        guard design.prototypeLinks.contains(where: { $0.id == linkID }) else { return }
+        recordUndo()
+        design.prototypeLinks.removeAll { $0.id == linkID }
+    }
+
+    private func moveInteraction(_ linkID: UUID, before targetID: UUID) {
+        guard linkID != targetID,
+              let fromIndex = design.prototypeLinks.firstIndex(where: { $0.id == linkID }),
+              let targetIndex = design.prototypeLinks.firstIndex(where: { $0.id == targetID })
+        else { return }
+
+        recordUndo()
+        let link = design.prototypeLinks.remove(at: fromIndex)
+        let insertAt = fromIndex < targetIndex ? targetIndex - 1 : targetIndex
+        design.prototypeLinks.insert(link, at: min(insertAt, design.prototypeLinks.count))
     }
 
     // MARK: - Components

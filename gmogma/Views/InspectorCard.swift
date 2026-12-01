@@ -18,9 +18,11 @@ struct InspectorCard: View {
     var onUngroup: () -> Void = {}
     var onCreateComponent: () -> Void = {}
     var frames: [DesignLayer] = []
-    var linkedFrameName: String? = nil
-    var onLinkTo: (UUID) -> Void = { _ in }
-    var onRemoveLink: () -> Void = {}
+    var prototypeLinks: [PrototypeLink] = []
+    var onAddInteraction: () -> Void = {}
+    var onChangeInteraction: (UUID, UUID) -> Void = { _, _ in }
+    var onRemoveInteraction: (UUID) -> Void = { _ in }
+    var onMoveInteraction: (UUID, UUID) -> Void = { _, _ in }
     var onWrapInAutoLayout: () -> Void = {}
     var onCreateStyle: (StyleKind) -> Void = { _ in }
     var onCreatePresetFrame: (DevicePreset) -> Void = { _ in }
@@ -1265,61 +1267,129 @@ struct InspectorCard: View {
     // MARK: - Prototype
 
     private var prototypeSection: some View {
-        HStack(spacing: 10) {
-            Text("Prototype")
-                .font(GmFont.label)
-                .foregroundStyle(Theme.textSecondary)
-                .frame(width: 62, alignment: .leading)
+        VStack(spacing: 8) {
+            HStack(spacing: 10) {
+                Text("Prototype")
+                    .font(GmFont.label)
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(width: 62, alignment: .leading)
 
-            if let linkedFrameName {
-                HStack(spacing: 6) {
-                    Image(systemName: "arrow.turn.down.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Theme.iris)
-
-                    Text(linkedFrameName)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(1)
-
-                    Spacer(minLength: 0)
-
-                    Button(action: onRemoveLink) {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Theme.textTertiary)
-                            .frame(width: 22, height: 26)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Remove link")
+                if frames.isEmpty {
+                    Text("Add another frame to interact")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Theme.textTertiary)
+                } else {
+                    Text(prototypeLinks.isEmpty ? "None" : prototypeSummary)
+                        .font(.system(size: 12))
+                        .foregroundStyle(prototypeLinks.isEmpty ? Theme.textTertiary : Theme.textPrimary)
                 }
-                .padding(.horizontal, 8)
+
+                Spacer(minLength: 0)
+            }
+
+            ForEach(prototypeLinks) { link in
+                interactionRow(link)
+                    .draggable(link.id.uuidString)
+                    .dropDestination(for: String.self) { items, _ in
+                        guard let raw = items.first,
+                              let dropped = UUID(uuidString: raw),
+                              dropped != link.id
+                        else { return false }
+                        onMoveInteraction(dropped, link.id)
+                        return true
+                    }
+            }
+
+            Button(action: onAddInteraction) {
+                HStack(spacing: 5) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 10, weight: .bold))
+                    Text("Add interaction")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .foregroundStyle(Theme.iris)
+                .frame(maxWidth: .infinity)
                 .frame(height: 30)
                 .background(Theme.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .stroke(Theme.hairline, lineWidth: 1)
+                        .stroke(Theme.outline, lineWidth: 1)
                 )
-            } else if frames.isEmpty {
-                Text("Add another frame to link")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(Theme.textTertiary)
-                Spacer(minLength: 0)
-            } else {
-                Menu {
-                    ForEach(frames) { target in
-                        Button {
-                            onLinkTo(target.id)
-                        } label: {
+                .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .disabled(frames.isEmpty)
+            .opacity(frames.isEmpty ? 0.5 : 1)
+            .accessibilityLabel("Add an interaction")
+
+            Text("The first interaction whose trigger fires wins in Present.")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.textTertiary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var prototypeSummary: String {
+        prototypeLinks.count == 1 ? "1 interaction" : "\(prototypeLinks.count) interactions"
+    }
+
+    private func interactionRow(_ link: PrototypeLink) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(Theme.textTertiary)
+                .frame(width: 16)
+                .contentShape(Rectangle())
+
+            Text("Click")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.iris)
+                .padding(.horizontal, 7)
+                .frame(height: 22)
+                .background(
+                    Theme.iris.opacity(0.16),
+                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                )
+
+            Menu {
+                ForEach(frames) { target in
+                    Button {
+                        onChangeInteraction(link.id, target.id)
+                    } label: {
+                        if target.id == link.toID {
+                            Label(target.name, systemImage: "checkmark")
+                        } else {
                             Text(target.name)
                         }
                     }
-                } label: {
-                    menuLabel("Link to…")
                 }
+            } label: {
+                menuLabel(prototypeTargetName(link) ?? "Choose a frame")
             }
+
+            Button {
+                onRemoveInteraction(link.id)
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.textTertiary)
+                    .frame(width: 22, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove interaction")
         }
+        .padding(.horizontal, 8)
+        .frame(height: 32)
+        .background(Theme.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .stroke(Theme.hairline, lineWidth: 1)
+        )
+    }
+
+    private func prototypeTargetName(_ link: PrototypeLink) -> String? {
+        frames.first { $0.id == link.toID }?.name
     }
 
     // MARK: - Export

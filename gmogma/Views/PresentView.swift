@@ -139,10 +139,12 @@ struct PresentView: View {
     }
 
     private func advance(from frame: DesignLayer, at location: CGPoint, size: CGSize) {
-        if let link = design.prototypeLinks.first(where: { $0.fromID == frame.id }) {
-            let point = framePoint(for: location, frame: frame, size: size)
-            if link.triggerRect.contains(point),
-               let target = frames.first(where: { $0.id == link.toID }) {
+        let point = framePoint(for: location, frame: frame, size: size)
+        let interactions = design.prototypeLinks.filter { $0.fromID == frame.id }
+
+        // The first interaction whose trigger fires wins.
+        for link in interactions where link.triggerRect.contains(point) {
+            if let target = frames.first(where: { $0.id == link.toID }) {
                 history.append(frame.id)
                 currentID = target.id
                 return
