@@ -19,6 +19,14 @@ struct PresentView: View {
     @State private var history: [UUID] = []
     @State private var activeLink: PrototypeLink?
     @State private var delayTask: Task<Void, Never>?
+    @State private var overlays: [OverlayEntry] = []
+
+    /// One open interaction, shown over the frame underneath it.
+    private struct OverlayEntry: Identifiable {
+        let id: UUID
+        let frame: DesignLayer
+        let link: PrototypeLink
+    }
 
     private var frames: [DesignLayer] {
         design.layers.filter { $0.kind == .frame && !$0.isHidden }
@@ -36,14 +44,23 @@ struct PresentView: View {
                     .ignoresSafeArea()
 
                 if let frame = currentFrame {
-                    frameCanvas(frame, size: proxy.size)
+                    frameCanvas(frame, in: CGRect(origin: .zero, size: proxy.size))
                         .id(frame.id)
                         .transition(activeTransition)
                         .allowsHitTesting(false)
 
+                    if overlays.contains(where: { $0.link.dimBackground }) {
+                        Color.black.opacity(0.45)
+                            .allowsHitTesting(false)
+                    }
+
+                    ForEach(overlays) { entry in
+                        overlayCanvas(entry, size: proxy.size)
+                    }
+
                     PresentInteractionView(
                         onSingleTap: { location in
-                            advance(from: frame, at: location, size: proxy.size)
+                            handleTap(location, size: proxy.size)
                         },
                         onTwoFingerTap: { _ in
                             goBack()
@@ -52,7 +69,7 @@ struct PresentView: View {
                     .gesture(
                         DragGesture(minimumDistance: 12)
                             .onEnded { value in
-                                handleDrag(value.translation, frame: frame)
+                                handleDrag(value.translation)
                             }
                     )
                 } else {
@@ -87,19 +104,60 @@ struct PresentView: View {
         .padding(.horizontal, 40)
     }
 
-    private func frameCanvas(_ frame: DesignLayer, size: CGSize) -> some View {
+    private func frameCanvas(_ frame: DesignLayer, in rect: CGRect) -> some View {
         let snapshot = snapshot(for: frame)
         let width = CGFloat(max(frame.width, 1))
         let height = CGFloat(max(frame.height, 1))
-        let scale = min(size.width / width, size.height / height)
+        let scale = min(rect.width / width, rect.height / height)
 
         return Canvas { context, _ in
             var canvas = context
-            canvas.translateBy(x: (size.width - width * scale) / 2, y: (size.height - height * scale) / 2)
+            canvas.translateBy(
+                x: rect.minX + (rect.width - width * scale) / 2,
+                y: rect.minY + (rect.height - height * scale) / 2
+            )
             canvas.scaleBy(x: scale, y: scale)
             DesignRenderer.draw(snapshot, in: &canvas, drawArtboard: false)
         }
-        .frame(width: size.width, height: size.height)
+        .frame(width: rect.width, height: rect.height)
+    }
+
+    private func overlayCanvas(_ entry: OverlayEntry, size: CGSize) -> some View {
+        let rect = overlayRect(for: entry.frame, position: entry.link.position, size: size)
+        return frameCanvas(entry.frame, in: CGRect(origin: .zero, size: rect.size))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .shadow(color: .black.opacity(0.45), radius: 24, y: 14)
+            .position(x: rect.midX, y: rect.midY)
+            .allowsHitTesting(false)
+    }
+
+    /// Where an overlay sits: a fraction of the screen, at the chosen place.
+    private func overlayRect(
+        for frame: DesignLayer,
+        position: OverlayPosition,
+        size: CGSize
+    ) -> CGRect {
+        let margin: CGFloat = 24
+        let width = CGFloat(max(frame.width, 1))
+        let height = CGFloat(max(frame.height, 1))
+        let scale = min((size.width * 0.82) / width, (size.height * 0.82) / height, 1)
+        let box = CGSize(width: max(80, width * scale), height: max(80, height * scale))
+
+        switch position {
+        case .topLeft:
+            return CGRect(x: margin, y: margin, width: box.width, height: box.height)
+        case .topCenter:
+            return CGRect(x: (size.width - box.width) / 2, y: margin, width: box.width, height: box.height)
+        case .bottomSheet:
+            return CGRect(x: 0, y: size.height - box.height, width: size.width, height: box.height)
+        case .center:
+            return CGRect(
+                x: (size.width - box.width) / 2,
+                y: (size.height - box.height) / 2,
+                width: box.width,
+                height: box.height
+            )
+        }
     }
 
     private func snapshot(for frame: DesignLayer) -> DesignFile {
@@ -153,6 +211,33 @@ struct PresentView: View {
         scheduleDelay()
     }
 
+    /// A tap outside an overlay closes it; inside it, its own interactions fire.
+    private func handleTap(_ location: CGPoint, size: CGSize) {
+        if let top = overlays.last {
+            let rect = overlayRect(for: top.frame, position: top.link.position, size: size)
+            if !rect.contains(location) {
+                overlays.removeLast()
+                return
+            }
+
+            let point = CGPoint(
+                x: (location.x - rect.minX) / rect.width * CGFloat(max(top.frame.width, 1)),
+                y: (location.y - rect.minY) / rect.height * CGFloat(max(top.frame.height, 1))
+            )
+            let interactions = design.prototypeLinks.filter { $0.fromID == top.frame.id }
+            for link in interactions where link.trigger == .click && link.triggerRect.contains(point) {
+                if let target = frames.first(where: { $0.id == link.toID }) {
+                    navigate(to: target, via: link)
+                    return
+                }
+            }
+            return
+        }
+
+        guard let frame = currentFrame else { return }
+        advance(from: frame, at: location, size: size)
+    }
+
     /// The first interaction whose trigger fires wins.
     private func advance(from frame: DesignLayer, at location: CGPoint, size: CGSize) {
         let point = framePoint(for: location, frame: frame, size: size)
@@ -168,8 +253,10 @@ struct PresentView: View {
         advanceToNextFrame(from: frame)
     }
 
-    private func handleDrag(_ translation: CGSize, frame: DesignLayer) {
+    private func handleDrag(_ translation: CGSize) {
+        let source = overlays.last?.frame ?? currentFrame
         guard hypot(translation.width, translation.height) > 40,
+              let frame = source,
               let link = design.prototypeLinks.first(where: {
                   $0.fromID == frame.id && $0.trigger == .drag
               }),
@@ -180,7 +267,8 @@ struct PresentView: View {
 
     private func scheduleDelay() {
         delayTask?.cancel()
-        guard let frame = currentFrame,
+        let source = overlays.last?.frame ?? currentFrame
+        guard let frame = source,
               let link = design.prototypeLinks.first(where: {
                   $0.fromID == frame.id && $0.trigger == .delay && $0.toID != frame.id
               }),
@@ -203,10 +291,17 @@ struct PresentView: View {
     }
 
     private func navigate(to frame: DesignLayer, via link: PrototypeLink?) {
+        if let link, link.overlay {
+            overlays.append(OverlayEntry(id: link.id, frame: frame, link: link))
+            scheduleDelay()
+            return
+        }
+
         activeLink = link
         if let current = currentFrame?.id {
             history.append(current)
         }
+        overlays.removeAll()
         withAnimation(animation(for: link)) {
             currentID = frame.id
         }
@@ -214,6 +309,12 @@ struct PresentView: View {
 
     private func goBack() {
         delayTask?.cancel()
+
+        if !overlays.isEmpty {
+            overlays.removeLast()
+            scheduleDelay()
+            return
+        }
 
         if let previous = history.popLast() {
             activeLink = nil

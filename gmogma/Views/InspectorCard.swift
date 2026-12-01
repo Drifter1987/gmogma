@@ -1447,6 +1447,47 @@ struct InspectorCard: View {
                     Spacer(minLength: 0)
                 }
             }
+
+            HStack(spacing: 8) {
+                Text("Opens")
+                    .font(GmFont.label)
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(width: 42, alignment: .leading)
+
+                Button {
+                    setInteraction(link) { $0.overlay.toggle() }
+                } label: {
+                    menuLabel(link.overlay ? "As overlay" : "In place")
+                }
+                .buttonStyle(.plain)
+
+                if link.overlay {
+                    Menu {
+                        ForEach(OverlayPosition.allCases) { position in
+                            Button {
+                                setInteraction(link) { $0.position = position }
+                            } label: {
+                                if position == link.position {
+                                    Label(position.title, systemImage: "checkmark")
+                                } else {
+                                    Text(position.title)
+                                }
+                            }
+                        }
+                    } label: {
+                        menuLabel(link.position.title)
+                    }
+
+                    Button {
+                        setInteraction(link) { $0.dimBackground.toggle() }
+                    } label: {
+                        menuLabel(link.dimBackground ? "Dimmed" : "Clear")
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Spacer(minLength: 0)
+            }
         }
         .padding(8)
         .background(Theme.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))

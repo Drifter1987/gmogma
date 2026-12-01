@@ -152,6 +152,24 @@ enum PrototypeEasing: String, Codable, Hashable, CaseIterable, Identifiable {
     }
 }
 
+enum OverlayPosition: String, Codable, Hashable, CaseIterable, Identifiable {
+    case topLeft
+    case topCenter
+    case center
+    case bottomSheet
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .topLeft: return "Top left"
+        case .topCenter: return "Top centre"
+        case .center: return "Centre"
+        case .bottomSheet: return "Bottom sheet"
+        }
+    }
+}
+
 struct PrototypeLink: Identifiable, Codable, Hashable {
     var id = UUID()
     var fromID: UUID
@@ -165,6 +183,10 @@ struct PrototypeLink: Identifiable, Codable, Hashable {
     /// Seconds the transition takes.
     var duration: Double = 0.3
     var easing: PrototypeEasing = .easeOut
+    /// Opens the target over this frame instead of replacing it.
+    var overlay: Bool = false
+    var position: OverlayPosition = .center
+    var dimBackground: Bool = true
 
     init(
         id: UUID = UUID(),
@@ -175,7 +197,10 @@ struct PrototypeLink: Identifiable, Codable, Hashable {
         delay: Double = 0.6,
         transition: PrototypeTransition = .instant,
         duration: Double = 0.3,
-        easing: PrototypeEasing = .easeOut
+        easing: PrototypeEasing = .easeOut,
+        overlay: Bool = false,
+        position: OverlayPosition = .center,
+        dimBackground: Bool = true
     ) {
         self.id = id
         self.fromID = fromID
@@ -186,6 +211,9 @@ struct PrototypeLink: Identifiable, Codable, Hashable {
         self.transition = transition
         self.duration = duration
         self.easing = easing
+        self.overlay = overlay
+        self.position = position
+        self.dimBackground = dimBackground
     }
 
     /// Files saved before triggers and transitions existed keep their links.
@@ -200,10 +228,14 @@ struct PrototypeLink: Identifiable, Codable, Hashable {
         transition = try container.decodeIfPresent(PrototypeTransition.self, forKey: .transition) ?? .instant
         duration = try container.decodeIfPresent(Double.self, forKey: .duration) ?? 0.3
         easing = try container.decodeIfPresent(PrototypeEasing.self, forKey: .easing) ?? .easeOut
+        overlay = try container.decodeIfPresent(Bool.self, forKey: .overlay) ?? false
+        position = try container.decodeIfPresent(OverlayPosition.self, forKey: .position) ?? .center
+        dimBackground = try container.decodeIfPresent(Bool.self, forKey: .dimBackground) ?? true
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, fromID, toID, triggerRect, trigger, delay, transition, duration, easing
+        case overlay, position, dimBackground
     }
 }
 
