@@ -239,6 +239,8 @@ struct EditorView: View {
                         viewCentre = centre
                     },
                     showsPixelGrid: settingsStore.settings.showPixelGrid,
+                    snapsToLayers: settingsStore.settings.snapToLayers,
+                    snapsToGuides: settingsStore.settings.snapToGuides,
                     snapsToPixelGrid: settingsStore.settings.snapToPixelGrid,
                     showsRulers: settingsStore.settings.showRulers,
                     isPickingColor: isPickingColor,

@@ -22,6 +22,8 @@ struct EditorCanvas: View {
     var isSpaceHeld: Bool = false
     var onViewportCentreChange: (CGPoint) -> Void = { _ in }
     var showsPixelGrid: Bool = false
+    var snapsToLayers: Bool = true
+    var snapsToGuides: Bool = true
     var snapsToPixelGrid: Bool = false
     var showsRulers: Bool = false
     var isPickingColor: Bool = false
@@ -1975,21 +1977,28 @@ struct EditorCanvas: View {
         let canvasWidth = CGFloat(design.canvasWidth)
         let canvasHeight = CGFloat(design.canvasHeight)
 
-        var xTargets: [CGFloat] = [0, canvasWidth / 2, canvasWidth]
-        var yTargets: [CGFloat] = [0, canvasHeight / 2, canvasHeight]
+        var xTargets: [CGFloat] = []
+        var yTargets: [CGFloat] = []
 
-        for guide in design.guides {
-            if guide.isVertical {
-                xTargets.append(CGFloat(guide.position))
-            } else {
-                yTargets.append(CGFloat(guide.position))
+        if snapsToLayers {
+            xTargets.append(contentsOf: [0, canvasWidth / 2, canvasWidth])
+            yTargets.append(contentsOf: [0, canvasHeight / 2, canvasHeight])
+
+            for layer in design.layers where !ids.contains(layer.id) && !layer.isHidden && layer.width > 0 {
+                let frame = layer.rect
+                xTargets.append(contentsOf: [frame.minX, frame.midX, frame.maxX])
+                yTargets.append(contentsOf: [frame.minY, frame.midY, frame.maxY])
             }
         }
 
-        for layer in design.layers where !ids.contains(layer.id) && !layer.isHidden && layer.width > 0 {
-            let frame = layer.rect
-            xTargets.append(contentsOf: [frame.minX, frame.midX, frame.maxX])
-            yTargets.append(contentsOf: [frame.minY, frame.midY, frame.maxY])
+        if snapsToGuides {
+            for guide in design.guides {
+                if guide.isVertical {
+                    xTargets.append(CGFloat(guide.position))
+                } else {
+                    yTargets.append(CGFloat(guide.position))
+                }
+            }
         }
 
         var origin = rect.origin

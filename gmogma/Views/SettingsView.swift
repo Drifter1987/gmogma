@@ -31,8 +31,12 @@ struct SettingsView: View {
 
                     sectionLabel("Canvas")
                     toggleRow("Show pixel grid", isOn: pixelGridBinding)
-                    toggleRow("Snap to pixel grid", isOn: snapBinding)
                     toggleRow("Show rulers", isOn: rulersBinding)
+
+                    sectionLabel("Snapping")
+                    toggleRow("Snap to layers and frames", isOn: layersSnapBinding)
+                    toggleRow("Snap to guides", isOn: guidesSnapBinding)
+                    toggleRow("Snap to pixel grid", isOn: snapBinding)
 
                     sectionLabel("Home")
                     defaultViewRow
@@ -275,6 +279,20 @@ struct SettingsView: View {
         Binding(
             get: { settingsStore.settings.snapToPixelGrid },
             set: { settingsStore.settings.snapToPixelGrid = $0 }
+        )
+    }
+
+    private var layersSnapBinding: Binding<Bool> {
+        Binding(
+            get: { settingsStore.settings.snapToLayers },
+            set: { settingsStore.settings.snapToLayers = $0 }
+        )
+    }
+
+    private var guidesSnapBinding: Binding<Bool> {
+        Binding(
+            get: { settingsStore.settings.snapToGuides },
+            set: { settingsStore.settings.snapToGuides = $0 }
         )
     }
 
