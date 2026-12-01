@@ -13,6 +13,7 @@ struct PresentView: View {
     let startLayerID: UUID?
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var currentID: UUID?
     @State private var history: [UUID] = []
@@ -234,7 +235,7 @@ struct PresentView: View {
     }
 
     private func animation(for link: PrototypeLink?) -> Animation? {
-        guard let link, link.transition != .instant else { return nil }
+        guard !reduceMotion, let link, link.transition != .instant else { return nil }
         let duration = min(max(link.duration, 0.1), 2)
         switch link.easing {
         case .linear: return .linear(duration: duration)
